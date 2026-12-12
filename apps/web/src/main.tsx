@@ -51,12 +51,12 @@ function Shell() {
         <div className="brand">FINO<b>RA</b></div>
         {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.to === '/'}><n.icon />{n.label}</NavLink>)}
         <div className="spacer" />
-        <NavLink to="/ajustes"><Icon.more />Ajustes y ayuda</NavLink>
+        <NavLink to="/ajustes"><Icon.gear />Ajustes</NavLink>
       </nav>
       <main className="main">
         <div className="row between" style={{ marginBottom: 6 }}>
           <span className="brand" aria-hidden>FINO<b>RA</b></span>
-          <div className="row" style={{ gap: 4 }}><Bell /><Link to="/ajustes" className="btn ghost sm" aria-label="Ajustes"><Icon.more /></Link></div>
+          <div className="row" style={{ gap: 4 }}><Bell /><Link to="/ajustes" className="btn ghost sm" aria-label="Ajustes" title="Ajustes"><Icon.gear /></Link></div>
         </div>
         {me.is_demo && <div className="banner demo" style={{ marginBottom: 12 }}><b>Entorno de demostración.</b> Todos los datos son ficticios y se eliminan en 24 h. <Link to="/ajustes?tab=cuenta">Salir</Link></div>}
         <Routes>

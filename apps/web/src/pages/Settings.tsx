@@ -1,27 +1,112 @@
 import { useState } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import * as core from '@finora/core';
 import { api, money, toMajor, fmtDateTime, download, base } from '../api';
-import { useApi, useRefresh, useAction, useToast, Field, Loading, Empty, Badge, Seg } from '../ui';
+import { useApi, useRefresh, useAction, useToast, Modal, Field, Loading, Empty, Badge, Seg } from '../ui';
+import { CategoryModal } from './Budget';
 import { useMe, setTheme } from '../main';
 
-type Tab = 'alertas' | 'ajustes' | 'informes' | 'datos' | 'cuenta' | 'iphone' | 'ayuda';
+type Tab = 'alertas' | 'ajustes' | 'categorias' | 'informes' | 'datos' | 'cuenta' | 'iphone' | 'ayuda';
+
+const SECTIONS: Array<{ group: string; items: Array<[Tab | string, string, string]> }> = [
+  { group: 'General', items: [
+    ['ajustes', 'Preferencias', 'Saldo mínimo, objetivo de ahorro, ingresos y apariencia'],
+    ['alertas', 'Alertas', 'Avisos de presupuesto, saldo, pagos y objetivos'],
+    ['/perfil', 'Perfil financiero', 'Repetir o modificar el test inicial'],
+  ] },
+  { group: 'Organización', items: [
+    ['categorias', 'Categorías', 'Crear, renombrar, agrupar y archivar'],
+    ['/patrimonio?tab=cuentas', 'Cuentas', 'Cuentas bancarias, efectivo, tarjetas y conciliación'],
+    ['/presupuesto?tab=calendar', 'Pagos programados', 'Recibos, nóminas y recordatorios'],
+    ['/patrimonio?tab=divisas', 'Tipos de cambio', 'Divisas y su fuente'],
+  ] },
+  { group: 'Datos', items: [
+    ['informes', 'Informes', 'PDF y Excel mensuales, trimestrales y anuales'],
+    ['datos', 'Importar, exportar y registro', 'Copias en Excel/CSV, importaciones, integraciones y auditoría'],
+  ] },
+  { group: 'Cuenta', items: [
+    ['cuenta', 'Cuenta, seguridad y privacidad', 'Nombre, contraseña, descarga de datos y eliminar cuenta'],
+    ['iphone', 'Configurar mi iPhone', 'Añadir a pantalla de inicio y funciones nativas'],
+    ['ayuda', 'Ayuda · Cómo usar FINORA', 'Guía rápida de cada sección'],
+  ] },
+];
+const TITLE: Record<string, string> = Object.fromEntries(SECTIONS.flatMap((g) => g.items.map(([k, t]) => [k, t])));
 
 export default function Settings() {
   const [sp, setSp] = useSearchParams();
-  const tab = (sp.get('tab') as Tab) || 'alertas';
+  const tab = sp.get('tab') as Tab | null;
+  const navigate = useNavigate();
+  const { me, reloadMe } = useMe();
+  if (!tab) return (
+    <div className="col" style={{ gap: 14 }}>
+      <div className="topbar"><h1>Ajustes</h1></div>
+      <div className="card row" style={{ gap: 12 }}><div className="avatar">{(me.name || me.email).slice(0, 1).toUpperCase()}</div><div className="grow"><b>{me.name || 'Sin nombre'}</b><div className="faint">{me.email}{me.is_demo ? ' · demo' : ''}</div></div></div>
+      {SECTIONS.map((g) => <div key={g.group}><h3 className="muted small" style={{ margin: '4px 4px 8px' }}>{g.group}</h3>
+        <div className="card" style={{ padding: '4px 16px' }}><div className="list">{g.items.map(([k, t, d]) =>
+          <button key={k} className="item click" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left', color: 'inherit', font: 'inherit' }} onClick={() => k.startsWith('/') ? navigate(k) : setSp({ tab: k })}>
+            <div className="grow"><b className="small">{t}</b><div className="faint">{d}</div></div><span className="faint" aria-hidden>›</span></button>)}</div></div></div>)}
+      <button className="btn" onClick={async () => { await api('/api/auth/logout', { body: {} }).catch(() => null); reloadMe(); }}>Cerrar sesión</button>
+    </div>
+  );
   return (
     <div className="col" style={{ gap: 14 }}>
-      <div className="topbar"><h1>Ajustes y ayuda</h1></div>
-      <Seg value={tab} onChange={(t) => setSp({ tab: t })} options={[['alertas', 'Alertas'], ['ajustes', 'Preferencias'], ['informes', 'Informes'], ['datos', 'Datos'], ['cuenta', 'Cuenta'], ['iphone', 'iPhone'], ['ayuda', 'Cómo usar']]} />
+      <div><button className="btn ghost sm" onClick={() => setSp({})}>‹ Ajustes</button></div>
+      <div className="topbar"><h1>{TITLE[tab] ?? 'Ajustes'}</h1></div>
       {tab === 'alertas' && <Alerts />}
       {tab === 'ajustes' && <Prefs />}
+      {tab === 'categorias' && <Categories />}
       {tab === 'informes' && <Reports />}
       {tab === 'datos' && <Data />}
       {tab === 'cuenta' && <AccountTab />}
       {tab === 'iphone' && <IPhone />}
       {tab === 'ayuda' && <Help />}
     </div>
+  );
+}
+
+function Categories() {
+  const { tick } = useRefresh();
+  const { data } = useApi<any>('/api/categories', [tick]);
+  const [kind, setKind] = useState<'expense' | 'income'>('expense');
+  const [editing, setEditing] = useState<any>(null);
+  const [adding, setAdding] = useState(false);
+  const act = useAction();
+  if (!data) return <Loading />;
+  const cats = data.categories.filter((c: any) => c.kind === kind);
+  const active = cats.filter((c: any) => !c.archived), archived = cats.filter((c: any) => c.archived);
+  const remove = (c: any) => confirm(`¿Eliminar «${c.name}»? Solo es posible si no tiene movimientos; si los tiene, archívala.`) && act(() => api(`/api/categories/${c.id}`, { method: 'DELETE' }), 'Categoría eliminada');
+  return (
+    <>
+      <div className="row between"><Seg value={kind} onChange={setKind} options={[['expense', 'Gastos'], ['income', 'Ingresos']]} /><button className="btn sm primary" onClick={() => setAdding(true)}>Nueva categoría</button></div>
+      {kind === 'expense' ? core.BUDGET_GROUPS.map((g) => { const list = active.filter((c: any) => c.grp === g); return list.length ? <div key={g} className="card"><h2>{core.BUDGET_GROUP_LABEL[g]}</h2><div className="list">{list.map((c: any) => <CatRow key={c.id} c={c} onEdit={() => setEditing(c)} />)}</div></div> : null; })
+        : <div className="card"><div className="list">{active.map((c: any) => <CatRow key={c.id} c={c} onEdit={() => setEditing(c)} />)}</div></div>}
+      {active.length === 0 && <div className="card"><Empty title="Sin categorías" /></div>}
+      {archived.length > 0 && <details className="card"><summary className="small">Archivadas ({archived.length})</summary><div className="list">{archived.map((c: any) => <div key={c.id} className="item"><span className="grow small">{c.name}</span>
+        <button className="btn sm" onClick={() => act(() => api(`/api/categories/${c.id}`, { method: 'PUT', body: { archived: false } }), 'Categoría restaurada')}>Restaurar</button>
+        <button className="btn sm danger" onClick={() => remove(c)}>Eliminar</button></div>)}</div></details>}
+      <p className="faint">Archivar oculta la categoría para nuevos movimientos pero conserva su historial. El presupuesto de cada categoría se cambia en Presupuesto.</p>
+      {editing && <CatModal c={editing} onClose={() => setEditing(null)} onRemove={() => remove(editing)} />}
+      {adding && <CategoryModal onClose={() => setAdding(false)} />}
+    </>
+  );
+}
+function CatRow({ c, onEdit }: { c: any; onEdit: () => void }) {
+  return <div className="item click" role="button" tabIndex={0} onClick={onEdit} onKeyDown={(e) => e.key === 'Enter' && onEdit()}><span className="grow small">{c.name}</span><span className="faint">Editar ›</span></div>;
+}
+function CatModal({ c, onClose, onRemove }: { c: any; onClose: () => void; onRemove: () => void }) {
+  const [f, setF] = useState({ name: c.name, group: c.grp });
+  const act = useAction();
+  return (
+    <Modal title={c.name} onClose={onClose}>
+      <form className="form" onSubmit={async (e) => { e.preventDefault(); if (await act(() => api(`/api/categories/${c.id}`, { method: 'PUT', body: c.kind === 'expense' ? f : { name: f.name } }), 'Categoría guardada')) onClose(); }}>
+        <Field label="Nombre" full><input required maxLength={60} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        {c.kind === 'expense' && <Field label="Clasificación" full><select value={f.group} onChange={(e) => setF({ ...f, group: e.target.value })}>{core.BUDGET_GROUPS.map((g) => <option key={g} value={g}>{core.BUDGET_GROUP_LABEL[g]}</option>)}</select></Field>}
+        <div className="full row between"><div className="row">
+          <button type="button" className="btn" onClick={async () => { if (await act(() => api(`/api/categories/${c.id}`, { method: 'PUT', body: { archived: true } }), 'Categoría archivada')) onClose(); }}>Archivar</button>
+          <button type="button" className="btn danger" onClick={async () => { onClose(); onRemove(); }}>Eliminar</button></div>
+          <button className="btn primary">Guardar</button></div>
+      </form>
+    </Modal>
   );
 }
 
@@ -173,7 +258,7 @@ function AccountTab() {
 function IPhone() {
   return (
     <>
-      <div className="card"><h2>Configurar mi iPhone</h2>
+      <div className="card"><h2>Úsala hoy como app</h2>
         <p className="small">Hoy puedes usar FINORA en el iPhone como aplicación web:</p>
         <ol className="small" style={{ paddingLeft: 18 }}><li>Abre FINORA en Safari.</li><li>Pulsa el botón Compartir.</li><li>Elige «Añadir a pantalla de inicio».</li></ol>
         <p className="small">Se abrirá a pantalla completa, con su icono, y respeta el modo oscuro del sistema.</p></div>

@@ -208,3 +208,4 @@ details.help { border-bottom: 1px solid var(--border); padding: 12px 0; }
 details.help summary { font-weight: 600; cursor: pointer; min-height: 32px; display: flex; align-items: center; }
 details.help p, details.help li { color: var(--text-2); font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.btn svg { width: 22px; height: 22px; flex: none; }
