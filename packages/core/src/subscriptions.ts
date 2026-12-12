@@ -1,7 +1,7 @@
 /**
  * Recurring payment detector (spec §21). Purely statistical: groups expenses
  * by normalised merchant, then looks for a stable interval and amount.
- * A detection is a suggestion; FINURA never claims a service was cancelled.
+ * A detection is a suggestion; FINORA never claims a service was cancelled.
  */
 import { addDays, diffDays, type ISODate } from './dates.ts';
 

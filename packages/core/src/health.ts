@@ -1,5 +1,5 @@
 /**
- * FINURA FINANCIAL HEALTH SCORE (0–100). Orientative, not a credit rating.
+ * FINORA FINANCIAL HEALTH SCORE (0–100). Orientative, not a credit rating.
  *
  * Methodology — six dimensions, each scored 0–100 only when the data needed
  * for it exists. Missing dimensions are reported as `null` and excluded; the

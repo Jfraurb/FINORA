@@ -1,4 +1,4 @@
--- FINURA relational schema. Monetary amounts are INTEGER minor units unless
+-- FINORA relational schema. Monetary amounts are INTEGER minor units unless
 -- noted (investment prices/units are REAL because they need >2 decimals).
 PRAGMA foreign_keys = ON;
 

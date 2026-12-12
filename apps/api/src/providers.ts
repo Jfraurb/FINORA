@@ -47,9 +47,9 @@ export interface IntegrationInfo {
 export function integrations(): IntegrationInfo[] {
   return [
     {
-      key: 'ai', area: 'Inteligencia artificial', name: 'FINURA AI (lenguaje natural)', phase: 3,
+      key: 'ai', area: 'Inteligencia artificial', name: 'FINORA AI (lenguaje natural)', phase: 3,
       status: aiConfigured() ? 'active' : 'not_configured',
-      description: aiConfigured() ? 'Claude redacta las respuestas a partir de tus datos calculados por FINURA.' : 'El análisis automático funciona sin IA externa. Para respuestas en lenguaje natural configura credenciales de Anthropic en el servidor.',
+      description: aiConfigured() ? 'Claude redacta las respuestas a partir de tus datos calculados por FINORA.' : 'El análisis automático funciona sin IA externa. Para respuestas en lenguaje natural configura credenciales de Anthropic en el servidor.',
       candidates: ['Anthropic Claude'], requirements: ['ANTHROPIC_API_KEY en el servidor (nunca en el navegador)', 'Acuerdo de tratamiento de datos (RGPD)'],
     },
     {
@@ -71,7 +71,7 @@ export function integrations(): IntegrationInfo[] {
     },
     {
       key: 'broker', area: 'Inversiones', name: 'Conexión con brokers', phase: 4, status: 'pending',
-      description: 'Importación de posiciones y operaciones de solo lectura. No todos los brokers ofrecen API; FINURA nunca guardará contraseñas ni ejecutará órdenes.',
+      description: 'Importación de posiciones y operaciones de solo lectura. No todos los brokers ofrecen API; FINORA nunca guardará contraseñas ni ejecutará órdenes.',
       candidates: ['SnapTrade', 'Interactive Brokers (Flex Queries)', 'Importación de extractos CSV del bróker'], requirements: ['Agregador autorizado o API oficial del bróker'],
     },
     {
@@ -86,7 +86,7 @@ export function integrations(): IntegrationInfo[] {
     },
     {
       key: 'push', area: 'Notificaciones', name: 'Notificaciones push', phase: 5, status: 'pending',
-      description: 'Hoy las alertas se muestran dentro de FINURA. El envío push requiere APNs (iOS) / Web Push con claves VAPID.',
+      description: 'Hoy las alertas se muestran dentro de FINORA. El envío push requiere APNs (iOS) / Web Push con claves VAPID.',
       candidates: ['APNs', 'Web Push'], requirements: ['Certificados/claves de envío en el servidor'],
     },
   ];

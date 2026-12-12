@@ -2,7 +2,7 @@
  * Smart alerts (spec §14). Each alert has a dedupe key so it is raised once
  * per event; users can switch each type off in settings.
  */
-import * as core from '@finura/core';
+import * as core from '@finora/core';
 import type { DB, Row } from './db.ts';
 import { Finance } from './finance.ts';
 

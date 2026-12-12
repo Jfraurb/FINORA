@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
-import * as core from '@finura/core';
+import * as core from '@finora/core';
 
 /** Reads the first worksheet of an .xlsx into string rows (dates → YYYY-MM-DD). */
 export async function readSpreadsheet(buf: Buffer): Promise<string[][]> {
@@ -36,7 +36,7 @@ function styleHeader(ws: ExcelJS.Worksheet) {
 
 export async function genericXlsx(name: string, header: string[], rows: Array<Array<string | number | null>>) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'FINURA';
+  wb.creator = 'FINORA';
   const ws = wb.addWorksheet(name.slice(0, 30));
   ws.addRow(header);
   for (const r of rows) ws.addRow(r.map((v) => (typeof v === 'string' && /^-?\d+,\d+$/.test(v) ? Number(v.replace(',', '.')) : v)));
@@ -50,7 +50,7 @@ type Report = any;
 
 export async function reportXlsx(r: Report) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'FINURA';
+  wb.creator = 'FINORA';
   const e = core.exponent(r.base);
   const m = (x: number | null) => (x == null ? null : x / 10 ** e);
   const s = wb.addWorksheet('Resumen');
@@ -75,13 +75,13 @@ export async function reportXlsx(r: Report) {
 
 export function reportPdf(r: Report, who: { name: string; demo: boolean }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Informe FINURA ${r.key}`, Author: 'FINURA' } });
+    const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Informe FINORA ${r.key}`, Author: 'FINORA' } });
     const chunks: Buffer[] = [];
     doc.on('data', (c) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
     const fmt = (x: number) => core.formatMoney(x, r.base);
     const label = r.period === 'month' ? core.monthLabel(r.key) : r.period === 'quarter' ? `Trimestre ${r.key}` : `Año ${r.key}`;
     doc.rect(0, 0, doc.page.width, 90).fill('#0B1F3A');
-    doc.fill('#FFFFFF').fontSize(22).font('Helvetica-Bold').text('FINURA', 48, 30);
+    doc.fill('#FFFFFF').fontSize(22).font('Helvetica-Bold').text('FINORA', 48, 30);
     doc.fontSize(10).font('Helvetica').text('Your money. Your future.', 48, 58);
     doc.fontSize(12).text(`Informe financiero · ${label}`, 300, 38, { width: 250, align: 'right' });
     doc.fill('#111827').moveDown(4);
@@ -108,7 +108,7 @@ export function reportPdf(r: Report, who: { name: string; demo: boolean }): Prom
     row('Capital aportado (coste)', fmt(Math.round(r.portfolio.invested * e))); row('Valor', fmt(Math.round(r.portfolio.value * e)));
     row('Resultado no realizado', fmt(Math.round(r.portfolio.unrealized * e))); row('Resultado realizado en el periodo', fmt(Math.round(r.portfolio.realized * e)));
     if (r.portfolio.atCost) doc.fontSize(8).fill('#6B7280').text('Algunas posiciones sin precio registrado se valoran a coste.').fill('#111827');
-    doc.moveDown(2).fontSize(8).fill('#6B7280').text('Informe generado a partir de los datos registrados en FINURA. Las valoraciones con precios manuales o estimados se indican como tales. No constituye asesoramiento financiero ni fiscal.', { align: 'left' });
+    doc.moveDown(2).fontSize(8).fill('#6B7280').text('Informe generado a partir de los datos registrados en FINORA. Las valoraciones con precios manuales o estimados se indican como tales. No constituye asesoramiento financiero ni fiscal.', { align: 'left' });
     doc.end();
   });
 }

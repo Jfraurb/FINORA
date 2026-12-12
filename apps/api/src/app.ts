@@ -4,7 +4,7 @@ import multipart from '@fastify/multipart';
 import fstatic from '@fastify/static';
 import { z, ZodError } from 'zod';
 import { existsSync } from 'node:fs';
-import * as core from '@finura/core';
+import * as core from '@finora/core';
 import { DB, audit, type Row } from './db.ts';
 import { Finance, nextOccurrence, rowToTx } from './finance.ts';
 import {
@@ -45,14 +45,14 @@ export function buildApp(opts: AppOptions): { app: FastifyInstance; db: DB } {
     return reply.code(status).send({ error: status >= 500 ? 'Error interno' : (err as Error).message });
   });
 
-  // Security headers + CSRF: state-changing API calls must carry X-Finura-Request
+  // Security headers + CSRF: state-changing API calls must carry X-Finora-Request
   // (cross-site forms cannot set it; cross-origin fetch would need a CORS preflight we never grant).
   app.addHook('onRequest', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'same-origin');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'");
-    if (req.url.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-finura-request'] !== '1') {
+    if (req.url.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-finora-request'] !== '1') {
       return reply.code(403).send({ error: 'Petición no permitida' });
     }
   });
@@ -137,13 +137,13 @@ export function buildApp(opts: AppOptions): { app: FastifyInstance; db: DB } {
       const tables = ['users', 'profiles', 'settings', 'accounts', 'categories', 'budget_limits', 'transactions', 'savings_goals', 'goal_contributions', 'wealth_goals',
         'assets', 'asset_valuations', 'liabilities', 'liability_balances', 'currency_rates', 'investment_positions', 'investment_transactions', 'market_quotes',
         'scheduled_payments', 'subscriptions', 'notifications', 'import_batches', 'tax_records', 'audit_logs'];
-      const out: Record<string, unknown> = { exported_at: new Date().toISOString(), format: 'FINURA export v1' };
+      const out: Record<string, unknown> = { exported_at: new Date().toISOString(), format: 'FINORA export v1' };
       for (const t of tables) {
         out[t] = t === 'users' ? db.all('SELECT id, email, name, base_currency, timezone, created_at FROM users WHERE id = ?', req.userId)
           : db.all(`SELECT * FROM ${t} WHERE user_id = ?`, req.userId);
       }
       audit(db, { userId: req.userId, entity: 'user', action: 'export_all' });
-      reply.header('Content-Disposition', 'attachment; filename="finura-export.json"');
+      reply.header('Content-Disposition', 'attachment; filename="finora-export.json"');
       return out;
     });
 
@@ -786,7 +786,7 @@ export function buildApp(opts: AppOptions): { app: FastifyInstance; db: DB } {
         horizonYears: b.horizonYears ?? answers.investing.horizonYears, riskProfile: report.riskProfile });
     });
 
-    // ─── FINURA LIFE ───────────────────────────────────────────────────
+    // ─── FINORA LIFE ───────────────────────────────────────────────────
     api.post('/api/life/evaluate', async (req) => {
       const b = z.object({ price: decimal, description: z.string().max(120).optional(), investReturn: z.number().min(0).max(0.2).default(0.05) }).parse(req.body);
       const f = F(req);
@@ -947,11 +947,11 @@ export function buildApp(opts: AppOptions): { app: FastifyInstance; db: DB } {
       audit(db, { userId: req.userId, entity: 'export', action: `export_${what}`, after: { format: q.format } });
       if (q.format === 'xlsx') {
         reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        reply.header('Content-Disposition', `attachment; filename="finura-${what}.xlsx"`);
+        reply.header('Content-Disposition', `attachment; filename="finora-${what}.xlsx"`);
         return reply.send(what === 'transactions' ? await transactionsXlsx(header, rows) : await genericXlsx(what, header, rows));
       }
       reply.header('Content-Type', 'text/csv; charset=utf-8');
-      reply.header('Content-Disposition', `attachment; filename="finura-${what}.csv"`);
+      reply.header('Content-Disposition', `attachment; filename="finora-${what}.csv"`);
       return core.toCSV([header, ...rows]);
     });
 
@@ -1003,11 +1003,11 @@ export function buildApp(opts: AppOptions): { app: FastifyInstance; db: DB } {
       audit(db, { userId: req.userId, entity: 'report', action: 'export', after: q });
       if (q.format === 'pdf') {
         reply.header('Content-Type', 'application/pdf');
-        reply.header('Content-Disposition', `attachment; filename="finura-informe-${q.key}.pdf"`);
+        reply.header('Content-Disposition', `attachment; filename="finora-informe-${q.key}.pdf"`);
         return reply.send(await reportPdf(r, { name: u.name, demo: !!u.is_demo }));
       }
       reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      reply.header('Content-Disposition', `attachment; filename="finura-informe-${q.key}.xlsx"`);
+      reply.header('Content-Disposition', `attachment; filename="finora-informe-${q.key}.xlsx"`);
       return reply.send(await reportXlsx(r));
     });
 
@@ -1024,9 +1024,9 @@ export function buildApp(opts: AppOptions): { app: FastifyInstance; db: DB } {
 
   // ─── Static web app ──────────────────────────────────────────────────
   if (opts.webDir && existsSync(opts.webDir)) {
-    app.register(fstatic, { root: opts.webDir, wildcard: false });
+    app.register(fstatic, { root: opts.webDir });
     app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'No encontrado' });
+      if (req.url.startsWith('/api/') || /\.[a-z0-9]+(\?|$)/i.test(req.url)) return reply.code(404).send({ error: 'No encontrado' });
       return reply.sendFile('index.html');
     });
   }

@@ -1,10 +1,10 @@
 /**
  * Finance service: loads a user's data once and derives every indicator from
- * the same ledger with @finura/core. All modules (dashboard, budgets,
+ * the same ledger with @finora/core. All modules (dashboard, budgets,
  * evolution, health, AI, reports) read from here — one source of truth.
  */
-import * as core from '@finura/core';
-import type { LedgerTx, YearMonth, ISODate } from '@finura/core';
+import * as core from '@finora/core';
+import type { LedgerTx, YearMonth, ISODate } from '@finora/core';
 import type { DB, Row } from './db.ts';
 
 export interface Tx extends LedgerTx {

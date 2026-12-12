@@ -15,7 +15,7 @@ class Client {
   async req(method: string, url: string, body?: unknown, extra: Record<string, string> = {}) {
     const res = await app.inject({
       method: method as any, url, payload: body as any,
-      headers: { cookie: this.cookie, 'x-finura-request': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...extra },
+      headers: { cookie: this.cookie, 'x-finora-request': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...extra },
     });
     const set = res.headers['set-cookie'];
     if (set) this.cookie = (Array.isArray(set) ? set[0] : set).split(';')[0];
@@ -54,7 +54,7 @@ describe('auth & security', () => {
   });
   it('blocks state-changing requests without the CSRF header', async () => {
     const c = await newUser('csrf@x.es');
-    const r = await c.req('POST', '/api/accounts', { name: 'X', type: 'current' }, { 'x-finura-request': '' });
+    const r = await c.req('POST', '/api/accounts', { name: 'X', type: 'current' }, { 'x-finora-request': '' });
     expect(r.status).toBe(403);
   });
   it('logs in and out', async () => {
@@ -225,9 +225,9 @@ describe('import / export / reports', () => {
     await c.put('/api/profile', answers);
     const acc = (await c.get('/api/accounts')).json.accounts[0].id;
     const csv = 'Fecha;Concepto;Importe;Categoría\n01/03/2026;Nómina;2000,00;Nómina\n02/03/2026;Supermercado Sol;-54,20;Alimentación\n02/03/2026;Supermercado Sol;-54,20;Alimentación\nmal;x;1;\n';
-    const boundary = '----finura';
+    const boundary = '----finora';
     const payload = `--${boundary}\r\nContent-Disposition: form-data; name="accountId"\r\n\r\n${acc}\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="banco.csv"\r\nContent-Type: text/csv\r\n\r\n${csv}\r\n--${boundary}--\r\n`;
-    const res = await app.inject({ method: 'POST', url: '/api/import/preview', payload, headers: { cookie: c.cookie, 'x-finura-request': '1', 'content-type': `multipart/form-data; boundary=${boundary}` } });
+    const res = await app.inject({ method: 'POST', url: '/api/import/preview', payload, headers: { cookie: c.cookie, 'x-finora-request': '1', 'content-type': `multipart/form-data; boundary=${boundary}` } });
     const prev = res.json();
     expect(res.statusCode).toBe(200);
     expect(prev.rows).toHaveLength(3);

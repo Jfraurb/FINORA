@@ -119,7 +119,7 @@ export function buildReport(a: OnboardingAnswers): FinancialReport {
     if (iv.willing === 'no') investmentCapacity = 0;
   }
   if (investmentCapacity === 0 && iv.willing !== 'no') notes.push('Prioriza completar tu fondo de emergencia antes de invertir.');
-  if (iv.amount > investmentCapacity && iv.amount > 0) notes.push('La cantidad que deseas invertir supera tu capacidad estimada; FINURA trabajará con la cifra prudente.');
+  if (iv.amount > investmentCapacity && iv.amount > 0) notes.push('La cantidad que deseas invertir supera tu capacidad estimada; FINORA trabajará con la cifra prudente.');
   if (savingCapacity < 0) notes.push('Tus gastos declarados superan tus ingresos: revisa los presupuestos.');
 
   const order: Goal[] = [];

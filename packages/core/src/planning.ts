@@ -118,7 +118,7 @@ export interface PurchaseVerdict {
   reasons: string[];
 }
 
-/** FINURA LIFE — objective evaluation of a purchase. Amounts in minor units. */
+/** FINORA LIFE — objective evaluation of a purchase. Amounts in minor units. */
 export function evaluatePurchase(p: PurchaseInput): PurchaseVerdict {
   const reasons: string[] = [];
   const liquidAfter = p.liquid - p.pendingPayments - p.price;

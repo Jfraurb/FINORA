@@ -1,8 +1,8 @@
 {
-  "name": "finura",
+  "name": "finora",
   "private": true,
   "version": "0.1.0",
-  "description": "FINURA — Your money. Your future.",
+  "description": "FINORA — Your money. Your future.",
   "workspaces": ["packages/core", "apps/api", "apps/web"],
   "scripts": {
     "dev": "npm run dev -w apps/api & npm run dev -w apps/web",

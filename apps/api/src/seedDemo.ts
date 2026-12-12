@@ -4,14 +4,14 @@
  * isolated throwaway user that is deleted after 24 h.
  */
 import { randomBytes } from 'node:crypto';
-import * as core from '@finura/core';
+import * as core from '@finora/core';
 import { DB } from './db.ts';
 import { applyOnboarding } from './onboarding.ts';
 import { hashPassword } from './auth.ts';
 
 export async function seedDemo(db: DB, asOf = core.today()): Promise<number> {
   db.run("DELETE FROM users WHERE is_demo = 1 AND created_at < datetime('now', '-1 day')");
-  const email = `demo-${randomBytes(6).toString('hex')}@demo.finura.invalid`;
+  const email = `demo-${randomBytes(6).toString('hex')}@demo.finora.invalid`;
   const uid = db.insert('users', { email, password_hash: await hashPassword(randomBytes(24).toString('hex')), name: 'Usuario Demo', is_demo: 1 });
   const start = core.addMonths(`${core.monthOf(asOf)}-01`, -6);
   const E = (eur: number) => Math.round(eur * 100);

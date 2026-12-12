@@ -1,5 +1,5 @@
 /**
- * FINURA INVEST — educational allocation scenarios and portfolio maths.
+ * FINORA INVEST — educational allocation scenarios and portfolio maths.
  *
  * Regulatory boundary (spec §11): scenarios are expressed by ASSET CLASS,
  * never as specific products (ISIN/ticker). Personalised recommendations on
@@ -29,7 +29,7 @@ export interface AllocationScenario {
 
 export interface InvestDecision {
   investNow: boolean;
-  amount: number; // monthly amount FINURA would work with
+  amount: number; // monthly amount FINORA would work with
   reasons: string[];
   scenarios: AllocationScenario[];
 }
@@ -95,7 +95,7 @@ export function investPlan(p: {
     let incompatibleReason: string | undefined;
     if (i > maxIdx) incompatibleReason = `Supera tu perfil de riesgo (${p.riskProfile}).`;
     else if (p.horizonYears < m.minYears) incompatibleReason = `Requiere un horizonte de al menos ${m.minYears} años.`;
-    else if (!investNow) incompatibleReason = 'Hoy FINURA recomienda no invertir todavía.';
+    else if (!investNow) incompatibleReason = 'Hoy FINORA recomienda no invertir todavía.';
     return { key, label: m.label, horizon: m.horizon, expectedVolatility: m.vol, lines, compatible: !incompatibleReason, incompatibleReason };
   });
   if (investNow) reasons.push('Estos escenarios son educativos y se expresan por clase de activo. No constituyen asesoramiento personalizado sobre productos concretos.');

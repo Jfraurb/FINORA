@@ -1,5 +1,5 @@
 /**
- * FINURA TAX — ESTIMATES ONLY. Not an official settlement (liquidación) and
+ * FINORA TAX — ESTIMATES ONLY. Not an official settlement (liquidación) and
  * not a substitute for a tax adviser. Rules are versioned by fiscal year and
  * by residence; only Spain (state scale of the "base del ahorro") is modelled.
  */

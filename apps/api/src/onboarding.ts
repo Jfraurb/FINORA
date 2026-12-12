@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import * as core from '@finura/core';
+import * as core from '@finora/core';
 import { audit, type DB } from './db.ts';
 
 const money = z.number().int().min(0).max(1e13);

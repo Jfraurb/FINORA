@@ -5,7 +5,7 @@ import type { DB } from './db.ts';
 
 const scrypt = promisify(_scrypt) as (pw: string, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
 const PARAMS = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
-export const SESSION_COOKIE = 'finura_session';
+export const SESSION_COOKIE = 'finora_session';
 const SESSION_DAYS = 30;
 
 export async function hashPassword(pw: string): Promise<string> {

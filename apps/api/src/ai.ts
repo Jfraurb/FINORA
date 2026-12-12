@@ -1,14 +1,14 @@
 /**
- * FINURA AI. Two layers:
+ * FINORA AI. Two layers:
  *  1. A deterministic analysis engine that turns the user's real data into
  *     facts and insights (always available, fully testable).
  *  2. Optional language layer: when Anthropic credentials are configured
  *     (ANTHROPIC_API_KEY or equivalent), Claude writes the answer using ONLY
  *     those facts. Without credentials, a rule-based answer is returned and
- *     labelled as such. FINURA never invents figures.
+ *     labelled as such. FINORA never invents figures.
  */
 import Anthropic from '@anthropic-ai/sdk';
-import * as core from '@finura/core';
+import * as core from '@finora/core';
 import type { DB } from './db.ts';
 import { Finance } from './finance.ts';
 import { goalCurrent } from './alerts.ts';
@@ -105,7 +105,7 @@ export function ruleAnswer(question: string, f: Facts): string {
     case 'whereSpend':
       return f.thisMonth.topCategories.length ? `Tus mayores gastos este mes: ${f.thisMonth.topCategories.map((c) => `${c.name} (${fmt(c.amount)})`).join(', ')}.` : 'Todavía no hay gastos registrados este mes.';
     case 'afford':
-      return `Para evaluar una compra concreta usa FINURA LIFE (Inversión → Decisiones). Hoy tu dinero seguro para gastar es ${fmt(f.safeToSpend.available)} y tu liquidez total ${fmt(f.emergency.liquid)}.`;
+      return `Para evaluar una compra concreta usa FINORA LIFE (Inversión → Decisiones). Hoy tu dinero seguro para gastar es ${fmt(f.safeToSpend.available)} y tu liquidez total ${fmt(f.emergency.liquid)}.`;
     case 'netWorth':
       return `Tu patrimonio neto es ${fmt(f.netWorth.total)}: ${fmt(f.netWorth.assets)} en activos y ${fmt(f.netWorth.liabilities)} en deudas. Liquidez ${fmt(f.netWorth.buckets.liquidity)}, invertido ${fmt(f.netWorth.buckets.invested)}, inmobiliario ${fmt(f.netWorth.buckets.real_estate)}.` +
         (f.netWorth.unvalued.length ? ` Sin valorar por falta de tipo de cambio: ${f.netWorth.unvalued.join(', ')}.` : '');
@@ -115,13 +115,13 @@ export function ruleAnswer(question: string, f: Facts): string {
       return f.emergency.target > 0 ? `Se recomienda mantener ${fmt(f.emergency.target)} (tus gastos esenciales × meses de colchón). Tienes ${fmt(f.emergency.liquid)} en liquidez.` : 'Define presupuestos esenciales para calcular tu colchón recomendado.';
     case 'invest':
       return f.investmentCapacity == null ? 'Completa el test financiero para estimar tu capacidad de inversión.' :
-        f.investmentCapacity > 0 ? `Tu capacidad de inversión estimada es ${fmt(f.investmentCapacity)}/mes con perfil ${f.riskProfile}. Consulta escenarios en FINURA INVEST.` : 'Ahora mismo FINURA recomienda no invertir todavía: prioriza tu fondo de emergencia.';
+        f.investmentCapacity > 0 ? `Tu capacidad de inversión estimada es ${fmt(f.investmentCapacity)}/mes con perfil ${f.riskProfile}. Consulta escenarios en FINORA INVEST.` : 'Ahora mismo FINORA recomienda no invertir todavía: prioriza tu fondo de emergencia.';
     default:
       return f.insights.length ? f.insights.slice(0, 4).map((i) => `• ${i.title}: ${i.detail}`).join('\n') : 'No se detectan problemas relevantes con los datos disponibles.';
   }
 }
 
-const SYSTEM = `Eres FINURA AI, el asistente financiero de la app FINURA (España, en español).
+const SYSTEM = `Eres FINORA AI, el asistente financiero de la app FINORA (España, en español).
 Responde usando EXCLUSIVAMENTE los hechos del JSON que se te proporciona: no inventes cifras, saldos, cotizaciones ni tipos de cambio.
 Importes en unidades mínimas (céntimos) de la divisa indicada: conviértelos al presentarlos (12345 → 123,45 €).
 Si faltan datos para responder, dilo y explica qué debería registrar el usuario.
@@ -138,7 +138,7 @@ export async function ask(question: string, facts: Facts): Promise<{ answer: str
   try {
     const client = new Anthropic();
     const response = await client.beta.messages.create({
-      model: process.env.FINURA_AI_MODEL || 'claude-opus-5-5',
+      model: process.env.FINORA_AI_MODEL || 'claude-opus-5-5',
       max_tokens: 2000,
       output_config: { effort: 'low' },
       betas: ['server-side-fallback-2026-07-01'],
