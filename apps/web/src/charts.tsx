@@ -53,6 +53,8 @@ export function LineChart({ labels, series, format, height = 200, area = true }:
   const n = labels.length;
   const x = (i: number) => pad.l + (n <= 1 ? (W - pad.l - pad.r) / 2 : (i / (n - 1)) * (W - pad.l - pad.r));
   const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo)) * (height - pad.t - pad.b);
+  // Keep ~56px between month labels so they never collide (first and last are anchored to the edges).
+  const labelStep = Math.max(1, Math.ceil(56 / ((W - pad.l - pad.r) / Math.max(1, n - 1))));
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;
@@ -77,7 +79,7 @@ export function LineChart({ labels, series, format, height = 200, area = true }:
         })}
         {hover != null && <><line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={height - pad.b} stroke="var(--text-3)" strokeDasharray="3 3" />
           {series.map((s) => <circle key={s.name} cx={x(hover)} cy={y(s.values[hover])} r={4.5} fill={s.color} stroke="var(--surface)" strokeWidth={2} />)}</>}
-        {labels.map((l, i) => (n <= 7 || i % Math.ceil(n / 6) === 0 || i === n - 1) && <text key={i} x={x(i)} y={height - 6} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}>{l}</text>)}
+        {labels.map((l, i) => (i === n - 1 || (i % labelStep === 0 && n - 1 - i >= labelStep)) && <text key={i} x={x(i)} y={height - 6} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}>{l}</text>)}
       </svg>
       <Tip tip={tip} />
       <DataTable labels={labels} series={series} format={format} />

@@ -15,8 +15,8 @@ import { goalCurrent } from './alerts.ts';
 
 export interface Insight { severity: 'info' | 'warning' | 'critical' | 'success'; title: string; detail: string }
 
-export function buildFacts(db: DB, userId: number, asOf = core.today()) {
-  const f = new Finance(db, userId, asOf);
+export async function buildFacts(db: DB, userId: number, asOf = core.today()) {
+  const f = await Finance.load(db, userId, asOf);
   const cur = f.base;
   const fmt = (m: number) => core.formatMoney(m, cur);
   const month = core.monthOf(asOf);
@@ -33,14 +33,14 @@ export function buildFacts(db: DB, userId: number, asOf = core.today()) {
     .map(([k, v]) => ({ name: k == null ? 'Sin categoría' : catName.get(k) ?? '¿?', amount: v }));
   const hist = core.monthRange(core.shiftMonth(month, -6), prevMonth).map((x) => f.month(x)).filter((x) => x.txCount > 0);
   const avgSaving = hist.length ? hist.reduce((s, x) => s + x.realSaving, 0) / hist.length : null;
-  const profile = db.get('SELECT report_json FROM profiles WHERE user_id = ?', userId);
+  const profile = await db.get('SELECT report_json FROM profiles WHERE user_id = ?', userId);
   const report = profile ? JSON.parse(profile.report_json) as core.FinancialReport : null;
   const essential = (b.byGroup.essential?.budget ?? 0) || report?.essentialExpenses || 0;
   const emergencyTarget = essential * (f.settings.emergency_months || 3);
-  const goals = db.all('SELECT * FROM savings_goals WHERE user_id = ?', userId).map((g) => {
-    const current = goalCurrent(db, f, g);
+  const goals = await Promise.all((await db.all('SELECT * FROM savings_goals WHERE user_id = ?', userId)).map(async (g) => {
+    const current = await goalCurrent(db, f, g);
     return { name: g.name, ...core.goalProgress({ target: g.target, current, targetDate: g.target_date, monthlyContribution: g.monthly_contribution, asOf }) };
-  });
+  }));
 
   const insights: Insight[] = [];
   for (const l of b.lines.filter((l) => l.state === 'exceeded')) insights.push({ severity: 'critical', title: `${l.name}: presupuesto superado`, detail: `${fmt(l.spent)} de ${fmt(l.budget!)} (+${fmt(l.deviation!)}).` });
@@ -73,7 +73,7 @@ export function buildFacts(db: DB, userId: number, asOf = core.today()) {
   };
 }
 
-export type Facts = ReturnType<typeof buildFacts>;
+export type Facts = Awaited<ReturnType<typeof buildFacts>>;
 
 const INTENTS: Array<{ key: string; re: RegExp }> = [
   { key: 'canSpend', re: /cu[aá]nto puedo gastar|dinero seguro|gastar este mes/i },

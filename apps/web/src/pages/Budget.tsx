@@ -6,6 +6,7 @@ import { useApi, useRefresh, useAction, Modal, Field, Loading, Empty, Badge, Pro
 import { GroupedBars } from '../charts';
 import { useMe } from '../main';
 import { TxForm } from './Movements';
+import { ScheduleModal, KIND_LABEL, MODE_LABEL, FREQ_LABEL } from './Recurring';
 
 type Tab = 'budget' | 'goals' | 'calendar' | 'subs' | 'history';
 
@@ -184,6 +185,7 @@ function Calendar() {
   const { tick } = useRefresh();
   const { data } = useApi<any>(`/api/calendar?from=${today}&to=${core.addDays(today, 60)}`, [tick]);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<any>(null);
   const [pay, setPay] = useState<any>(null);
   const act = useAction();
   if (!data) return <Loading />;
@@ -192,42 +194,30 @@ function Calendar() {
     ...data.subscriptions.map((s: any) => ({ ...s, type: 'sub' })),
     ...data.goals.map((g: any) => ({ ...g, type: 'goal' })),
   ].sort((a, b) => (a.date < b.date ? -1 : 1));
-  const LBL: Record<string, string> = { income: 'Cobro', expense: 'Pago', saving: 'Aportación ahorro', investment: 'Aportación inversión' };
+  const LBL = KIND_LABEL;
+  const sched = new Map<number, any>(data.items.map((s: any) => [s.id, s]));
   return (
     <>
-      <div className="row between"><span className="muted small">Próximos 60 días</span><button className="btn sm primary" onClick={() => setAdding(true)}>Nuevo recordatorio</button></div>
+      <div className="row between"><span className="muted small">Próximos 60 días</span><button className="btn sm primary" onClick={() => setAdding(true)}>Nuevo recurrente</button></div>
       <div className="card">{items.length === 0 ? <Empty title="Nada programado" /> : <div className="list">{items.map((it, i) => <div key={i} className="item">
         <div className="avatar">{it.date.slice(8)}</div>
         <div className="grow"><b className="small">{it.name}</b><div className="faint">{fmtDate(it.date)} · {it.type === 'sub' ? 'Suscripción (estimado por patrón)' : it.type === 'goal' ? 'Fecha objetivo' : LBL[it.kind]}</div></div>
         <div className="right"><div className={`num ${it.kind === 'income' ? 'pos' : ''}`}>{money(it.amount)}</div>
           {it.type === 'scheduled' && (it.alreadyRegistered ? <Badge tone="ok">Registrado</Badge> : <button className="btn sm" onClick={() => setPay(it)}>Registrar</button>)}</div>
       </div>)}</div>}</div>
-      <div className="card"><h2>Recordatorios configurados</h2><div className="list">{data.items.map((s: any) => <div key={s.id} className="item"><div className="grow"><b className="small">{s.name}</b><div className="faint">{LBL[s.kind]} · {({ once: 'Una vez', weekly: 'Semanal', monthly: 'Mensual', quarterly: 'Trimestral', yearly: 'Anual' } as any)[s.frequency]} · aviso {s.remind_days_before} días antes</div></div><span className="num">{money(s.amount)}</span><button className="btn sm danger" onClick={() => confirm('¿Eliminar?') && act(() => api(`/api/calendar/${s.id}`, { method: 'DELETE' }), 'Eliminado')}>✕</button></div>)}</div></div>
+      <div className="card"><h2>Movimientos recurrentes</h2>
+        {data.items.length === 0 ? <Empty title="Sin movimientos recurrentes">Añade tu nómina, el alquiler o los recibos fijos y decide si quieres solo un recordatorio, confirmarlos con un toque o que se registren solos.</Empty>
+          : <div className="list">{data.items.map((s: any) => <div key={s.id} className="item">
+            <div className="grow"><b className="small">{s.name}</b>
+              <div className="faint">{LBL[s.kind]} · {FREQ_LABEL[s.frequency]} · próximo {fmtDate(s.next_date)}</div>
+              <div style={{ marginTop: 4 }}><Badge tone={s.mode === 'auto' ? 'ok' : s.mode === 'confirm' ? 'info' : undefined}>{MODE_LABEL[s.mode] ?? MODE_LABEL.remind}</Badge></div></div>
+            <span className="num">{money(s.amount)}</span>
+            <button className="btn sm" onClick={() => setEditing(s)} aria-label={`Editar ${s.name}`}>Editar</button>
+            <button className="btn sm danger" aria-label={`Eliminar ${s.name}`} onClick={() => confirm(`¿Eliminar "${s.name}"? Los movimientos ya registrados se mantienen.`) && act(() => api(`/api/calendar/${s.id}`, { method: 'DELETE' }), 'Eliminado')}>✕</button></div>)}</div>}</div>
       {adding && <ScheduleModal onClose={() => setAdding(false)} />}
-      {pay && <TxForm onClose={() => setPay(null)} preset={{ date: pay.date <= today ? pay.date : today, kind: pay.kind, concept: pay.name, amount: String(toMajor(pay.amount)).replace('.', ','), accountId: pay.accountId ?? '', scheduledPaymentId: pay.id }} />}
+      {editing && <ScheduleModal item={editing} onClose={() => setEditing(null)} />}
+      {pay && <TxForm onClose={() => setPay(null)} preset={{ date: pay.date <= today ? pay.date : today, kind: pay.kind, concept: sched.get(pay.id)?.concept || pay.name, amount: String(toMajor(pay.amount)).replace('.', ','), accountId: pay.accountId ?? '', categoryId: sched.get(pay.id)?.category_id ?? '', toAccountId: sched.get(pay.id)?.to_account_id ?? '', scheduledPaymentId: pay.id }} />}
     </>
-  );
-}
-
-function ScheduleModal({ onClose }: { onClose: () => void }) {
-  const { today } = useMe();
-  const { data: accs } = useApi<any>('/api/accounts');
-  const [f, setF] = useState({ name: '', kind: 'expense', amount: '', nextDate: today, frequency: 'monthly', remindDaysBefore: 2, accountId: '' });
-  const act = useAction();
-  const set = (k: string, v: any) => setF({ ...f, [k]: v });
-  return (
-    <Modal title="Nuevo recordatorio" onClose={onClose}>
-      <form className="form" onSubmit={async (e) => { e.preventDefault(); if (await act(() => api('/api/calendar', { body: { ...f, accountId: f.accountId ? Number(f.accountId) : null, remindDaysBefore: Number(f.remindDaysBefore) } }), 'Guardado')) onClose(); }}>
-        <Field label="Nombre" full><input required value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Recibo del seguro, nómina…" /></Field>
-        <Field label="Tipo"><select value={f.kind} onChange={(e) => set('kind', e.target.value)}><option value="expense">Pago / recibo</option><option value="income">Cobro / ingreso</option><option value="saving">Aportación a ahorro</option><option value="investment">Aportación a inversión</option></select></Field>
-        <Field label="Importe"><input required inputMode="decimal" value={f.amount} onChange={(e) => set('amount', e.target.value)} /></Field>
-        <Field label="Próxima fecha"><input type="date" value={f.nextDate} onChange={(e) => set('nextDate', e.target.value)} /></Field>
-        <Field label="Frecuencia"><select value={f.frequency} onChange={(e) => set('frequency', e.target.value)}><option value="once">Una vez</option><option value="weekly">Semanal</option><option value="monthly">Mensual</option><option value="quarterly">Trimestral</option><option value="yearly">Anual</option></select></Field>
-        <Field label="Avisar días antes"><input type="number" min={0} max={30} value={f.remindDaysBefore} onChange={(e) => set('remindDaysBefore', e.target.value)} /></Field>
-        <Field label="Cuenta"><select value={f.accountId} onChange={(e) => set('accountId', e.target.value)}><option value="">—</option>{accs?.accounts.map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
-        <div className="full right"><button className="btn primary">Guardar</button></div>
-      </form>
-    </Modal>
   );
 }
 

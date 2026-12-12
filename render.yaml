@@ -1,14 +1,20 @@
-# Despliegue en Render (https://render.com): New > Blueprint > elegir este repositorio.
+# Despliegue en Render (https://render.com). Plan gratuito: los datos van a Postgres (Neon),
+# no al disco del servicio, así que no se pierden al reiniciar.
 services:
   - type: web
     name: finora
     runtime: docker
-    plan: starter            # el disco persistente requiere un plan de pago
+    plan: free
     healthCheckPath: /api/auth/me
-    disk:
-      name: finora-data
-      mountPath: /data
-      sizeGB: 1
     envVars:
-      - key: ANTHROPIC_API_KEY  # opcional: respuestas de FINORA AI redactadas por Claude
+      - key: DATABASE_URL        # obligatoria: cadena de conexión de Neon (postgresql://…?sslmode=require)
+        sync: false
+      - key: ANTHROPIC_API_KEY   # opcional: respuestas de FINORA AI redactadas por Claude
+        sync: false
+      # Opcionales, para activar la recuperación de contraseña por email (requiere un dominio verificado en Resend):
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM           # p. ej. FINORA <no-responder@tudominio.es>
+        sync: false
+      - key: APP_URL             # p. ej. https://finora-jmjc.onrender.com
         sync: false

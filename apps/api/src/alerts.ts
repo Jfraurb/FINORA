@@ -8,17 +8,15 @@ import { Finance } from './finance.ts';
 
 type Sev = 'info' | 'warning' | 'critical' | 'success';
 
-export function evaluateAlerts(db: DB, userId: number, asOf = core.today()): number {
-  const f = new Finance(db, userId, asOf);
+export async function evaluateAlerts(db: DB, userId: number, asOf = core.today()): Promise<number> {
+  const f = await Finance.load(db, userId, asOf);
   const prefs = JSON.parse(f.settings.notify_json || '{}');
   const on = (k: string) => prefs[k] !== false;
   const cur = f.base;
   const fmt = (m: number) => core.formatMoney(m, cur);
   let created = 0;
-  const push = (type: string, severity: Sev, key: string, title: string, body: string) => {
-    const r = db.run('INSERT OR IGNORE INTO notifications (user_id, type, severity, title, body, dedupe_key) VALUES (?,?,?,?,?,?)', userId, type, severity, title, body, key);
-    created += r.changes;
-  };
+  const pending: Array<[string, Sev, string, string, string]> = [];
+  const push = (type: string, severity: Sev, key: string, title: string, body: string) => { pending.push([type, severity, key, title, body]); };
   const month = core.monthOf(asOf);
 
   if (on('budget')) {
@@ -73,9 +71,9 @@ export function evaluateAlerts(db: DB, userId: number, asOf = core.today()): num
   }
 
   if (on('goals')) {
-    for (const g of db.all('SELECT * FROM savings_goals WHERE user_id = ? AND achieved_at IS NULL', userId)) {
-      if (goalCurrent(db, f, g) >= g.target) {
-        db.run('UPDATE savings_goals SET achieved_at = ? WHERE id = ?', asOf, g.id);
+    for (const g of await db.all('SELECT * FROM savings_goals WHERE user_id = ? AND achieved_at IS NULL', userId)) {
+      if (await goalCurrent(db, f, g) >= g.target) {
+        await db.run('UPDATE savings_goals SET achieved_at = ? WHERE id = ?', asOf, g.id);
         push('goals', 'success', `goal:${g.id}`, `¡Objetivo cumplido: ${g.name}!`, `Has alcanzado ${fmt(g.target)}.`);
       }
     }
@@ -91,20 +89,26 @@ export function evaluateAlerts(db: DB, userId: number, asOf = core.today()): num
 
   if (on('investments')) {
     for (const p of f.portfolio()) {
-      const q = db.all('SELECT price, as_of FROM market_quotes WHERE position_id = ? ORDER BY as_of DESC, id DESC LIMIT 2', p.id);
+      const q = await db.all('SELECT price, as_of FROM market_quotes WHERE position_id = ? ORDER BY as_of DESC, id DESC LIMIT 2', p.id);
       if (q.length === 2 && q[1].price > 0) {
         const ch = q[0].price / q[1].price - 1;
         if (Math.abs(ch) >= 0.1) push('investments', 'warning', `inv:${p.id}:${q[0].as_of}`, `${p.name}: ${ch > 0 ? '+' : ''}${(ch * 100).toFixed(1)} %`, `Variación significativa respecto al precio anterior registrado.`);
       }
     }
   }
+  if (pending.length) {
+    const r = await db.all(`INSERT INTO notifications (user_id, type, severity, title, body, dedupe_key) VALUES
+      ${pending.map(() => '(?,?,?,?,?,?)').join(',')} ON CONFLICT (user_id, dedupe_key) DO NOTHING RETURNING id`,
+      ...pending.flatMap(([type, severity, key, title, body]) => [userId, type, severity, title, body, key]));
+    created = r.length;
+  }
   return created;
 }
 
-export function goalCurrent(db: DB, f: Finance, g: Row): number {
+export async function goalCurrent(db: DB, f: Finance, g: Row): Promise<number> {
   if (g.account_id) {
     const a = f.balances().find((x) => x.id === g.account_id);
     return a?.baseValue ?? 0;
   }
-  return db.get('SELECT COALESCE(SUM(amount),0) AS s FROM goal_contributions WHERE goal_id = ?', g.id)!.s;
+  return (await db.get('SELECT COALESCE(SUM(amount),0) AS s FROM goal_contributions WHERE goal_id = ?', g.id))!.s;
 }

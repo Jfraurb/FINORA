@@ -12,56 +12,79 @@ export interface Tx extends LedgerTx {
   paymentMethod: string | null; notes: string | null; source: string; categoryName?: string | null;
 }
 
+interface Loaded {
+  user: Row; settings: Row | null; accounts: Row[]; categories: Row[]; limits: core.BudgetLimitVersion[]; txs: Tx[]; rates: Row[];
+  assets: Row[]; valuations: Row[]; liabilities: Row[]; liabilityBalances: Row[]; positions: Row[]; invTxs: Row[]; quotes: Row[];
+  scheduled: Row[]; subs: Row[];
+}
+
 export interface FxQuote { rate: number; date: string; source: string; inverse: boolean }
 
 export class Finance {
   readonly base: string;
-  readonly user: Row;
-  private _txs?: Tx[];
-  private _accounts?: Row[];
-  private _categories?: Row[];
-  private _limits?: core.BudgetLimitVersion[];
-  private _settings?: Row;
+  private fxIndex = new Map<string, Row[]>();
 
-  constructor(readonly db: DB, readonly userId: number, readonly asOf: ISODate = core.today()) {
-    this.user = db.get('SELECT * FROM users WHERE id = ?', userId)!;
-    this.base = this.user.base_currency;
+  private constructor(readonly db: DB, readonly userId: number, readonly asOf: ISODate, private d: Loaded) {
+    this.base = d.user.base_currency;
+    for (const r of d.rates) {
+      const k = `${r.base}|${r.quote}`;
+      if (!this.fxIndex.has(k)) this.fxIndex.set(k, []);
+      this.fxIndex.get(k)!.push(r);
+    }
   }
 
-  get settings(): Row {
-    return (this._settings ??= this.db.get('SELECT * FROM settings WHERE user_id = ?', this.userId) ?? {
-      min_balance: 0, emergency_months: 3, income_variable: 0, monthly_saving_target: 0, monthly_income_expected: 0, notify_json: '{}',
+  /** Loads every table the indicators need for one user, in parallel, once per request. */
+  static async load(db: DB, userId: number, asOf: ISODate = core.today()): Promise<Finance> {
+    const u = userId;
+    const [user, settings, accounts, categories, limits, txs, rates, assets, valuations, liabilities, liabilityBalances,
+      positions, invTxs, quotes, scheduled, subs] = await Promise.all([
+      db.get('SELECT * FROM users WHERE id = ?', u),
+      db.get('SELECT * FROM settings WHERE user_id = ?', u),
+      db.all('SELECT * FROM accounts WHERE user_id = ? ORDER BY archived, id', u),
+      db.all('SELECT * FROM categories WHERE user_id = ? ORDER BY kind, grp, name', u),
+      db.all('SELECT * FROM budget_limits WHERE user_id = ?', u),
+      db.all(`SELECT t.*, c.name AS category_name FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        WHERE t.user_id = ? ORDER BY t.date, t.id`, u),
+      // Rate lookup order: latest date first, the user's own rate before a provider rate, newest id first.
+      db.all(`SELECT * FROM currency_rates WHERE user_id IS NULL OR user_id = ?
+        ORDER BY date DESC, (user_id IS NULL) ASC, id DESC`, u),
+      db.all('SELECT * FROM assets WHERE user_id = ? AND archived = 0 ORDER BY id', u),
+      db.all('SELECT * FROM asset_valuations WHERE user_id = ? ORDER BY date DESC, id DESC', u),
+      db.all('SELECT * FROM liabilities WHERE user_id = ? AND archived = 0 ORDER BY id', u),
+      db.all('SELECT * FROM liability_balances WHERE user_id = ? ORDER BY date DESC, id DESC', u),
+      db.all('SELECT * FROM investment_positions WHERE user_id = ? ORDER BY name, id', u),
+      db.all('SELECT * FROM investment_transactions WHERE user_id = ? ORDER BY date, id', u),
+      db.all(`SELECT q.* FROM market_quotes q JOIN investment_positions p ON p.id = q.position_id
+        WHERE p.user_id = ? ORDER BY q.as_of DESC, q.id DESC`, u),
+      db.all('SELECT * FROM scheduled_payments WHERE user_id = ? AND active = 1 ORDER BY next_date, id', u),
+      db.all('SELECT key, status, note FROM subscriptions WHERE user_id = ?', u),
+    ]);
+    if (!user) throw new Error('Usuario no encontrado');
+    return new Finance(db, userId, asOf, {
+      user, settings: settings ?? null, accounts, categories, txs: txs.map(rowToTx), rates, assets, valuations, liabilities,
+      liabilityBalances, positions, invTxs, quotes, scheduled, subs,
+      limits: limits.map((r) => ({ categoryId: r.category_id, effectiveFrom: r.effective_from, monthly: r.monthly, weekly: r.weekly })),
     });
   }
 
-  get accounts(): Row[] {
-    return (this._accounts ??= this.db.all('SELECT * FROM accounts WHERE user_id = ? ORDER BY archived, id', this.userId));
+  get user(): Row { return this.d.user; }
+
+  get settings(): Row {
+    return this.d.settings ?? {
+      min_balance: 0, emergency_months: 3, income_variable: 0, monthly_saving_target: 0, monthly_income_expected: 0, notify_json: '{}',
+    };
   }
 
-  get categories(): Row[] {
-    return (this._categories ??= this.db.all('SELECT * FROM categories WHERE user_id = ? ORDER BY kind, grp, name', this.userId));
-  }
-
-  get limits(): core.BudgetLimitVersion[] {
-    return (this._limits ??= this.db.all('SELECT * FROM budget_limits WHERE user_id = ?', this.userId).map((r) => ({
-      categoryId: r.category_id, effectiveFrom: r.effective_from, monthly: r.monthly, weekly: r.weekly,
-    })));
-  }
-
-  get txs(): Tx[] {
-    return (this._txs ??= this.db.all(
-      `SELECT t.*, c.name AS category_name FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-       WHERE t.user_id = ? ORDER BY t.date, t.id`, this.userId,
-    ).map(rowToTx));
-  }
+  get accounts(): Row[] { return this.d.accounts; }
+  get categories(): Row[] { return this.d.categories; }
+  get limits(): core.BudgetLimitVersion[] { return this.d.limits; }
+  get txs(): Tx[] { return this.d.txs; }
 
   // ─── FX ────────────────────────────────────────────────────────────────
   /** Latest recorded rate on or before `date` (user-entered or provider). Never invented. */
   fx(from: string, to: string, date: ISODate = this.asOf): FxQuote | null {
     if (from === to) return { rate: 1, date, source: 'identity', inverse: false };
-    const q = (b: string, c: string) => this.db.get(
-      `SELECT rate, date, source FROM currency_rates WHERE base = ? AND quote = ? AND date <= ? AND (user_id IS NULL OR user_id = ?)
-       ORDER BY date DESC, (user_id IS NULL) ASC, id DESC LIMIT 1`, b, c, date, this.userId);
+    const q = (b: string, c: string) => this.fxIndex.get(`${b}|${c}`)?.find((r) => r.date <= date);
     const direct = q(from, to);
     if (direct) return { rate: direct.rate, date: direct.date, source: direct.source, inverse: false };
     const inv = q(to, from);
@@ -77,12 +100,14 @@ export class Finance {
   // ─── Balances & net worth ─────────────────────────────────────────────
   /** Cash effects of investment operations on their linked broker cash account. */
   private investmentCashTx(upTo: ISODate): LedgerTx[] {
-    const rows = this.db.all(
-      `SELECT it.*, p.account_id, p.currency AS pcur, a.currency AS acur FROM investment_transactions it
-       JOIN investment_positions p ON p.id = it.position_id JOIN accounts a ON a.id = p.account_id
-       WHERE it.user_id = ? AND it.date <= ?`, this.userId, upTo);
+    const pos = new Map(this.d.positions.map((p) => [p.id, p]));
+    const acc = new Map(this.accounts.map((a) => [a.id, a]));
     const out: LedgerTx[] = [];
-    for (const r of rows) {
+    for (const t of this.d.invTxs as Row[]) {
+      if (t.date > upTo) continue;
+      const p = pos.get(t.position_id); const a = p?.account_id != null ? acc.get(p.account_id) : undefined;
+      if (!p || !a) continue;
+      const r: Row = { ...t, account_id: p.account_id, pcur: p.currency, acur: a.currency };
       let gross = 0, kind: core.TxKind | null = null;
       if (r.type === 'buy') { gross = r.units * r.price + r.fee; kind = 'expense'; }
       else if (r.type === 'sell') { gross = r.units * r.price - r.fee; kind = 'income'; }
@@ -116,17 +141,16 @@ export class Finance {
     });
   }
 
-  private latestBy(table: string, fk: string, valueCol: string, upTo: ISODate) {
-    return this.db.all(
-      `SELECT x.${fk} AS ref, x.${valueCol} AS value, x.date, x.source FROM ${table} x
-       WHERE x.user_id = ? AND x.date <= ? AND x.id = (SELECT y.id FROM ${table} y WHERE y.${fk} = x.${fk} AND y.date <= ? ORDER BY y.date DESC, y.id DESC LIMIT 1)`,
-      this.userId, upTo, upTo,
-    );
+  /** Latest row per reference on or before `upTo` (rows are pre-sorted newest first). */
+  private latestBy(rows: Row[], fk: string, valueCol: string, upTo: ISODate) {
+    const out = new Map<number, { ref: number; value: number; date: string; source: string }>();
+    for (const x of rows) if (x.date <= upTo && !out.has(x[fk])) out.set(x[fk], { ref: x[fk], value: x[valueCol], date: x.date, source: x.source });
+    return [...out.values()];
   }
 
   assetsAt(upTo: ISODate = this.asOf) {
-    const vals = new Map(this.latestBy('asset_valuations', 'asset_id', 'value', upTo).map((v) => [v.ref, v]));
-    return this.db.all('SELECT * FROM assets WHERE user_id = ? AND archived = 0', this.userId).map((a) => {
+    const vals = new Map(this.latestBy(this.d.valuations, 'asset_id', 'value', upTo).map((v) => [v.ref, v]));
+    return this.d.assets.map((a) => {
       const v = vals.get(a.id);
       const value = v?.value ?? null;
       return { id: a.id, name: a.name, type: a.type as core.AssetType, currency: a.currency, value, valuedAt: v?.date ?? null, source: v?.source ?? null,
@@ -135,8 +159,8 @@ export class Finance {
   }
 
   liabilitiesAt(upTo: ISODate = this.asOf) {
-    const bals = new Map(this.latestBy('liability_balances', 'liability_id', 'outstanding', upTo).map((v) => [v.ref, v]));
-    return this.db.all('SELECT * FROM liabilities WHERE user_id = ? AND archived = 0', this.userId).map((l) => {
+    const bals = new Map(this.latestBy(this.d.liabilityBalances, 'liability_id', 'outstanding', upTo).map((v) => [v.ref, v]));
+    return this.d.liabilities.map((l) => {
       const b = bals.get(l.id);
       const outstanding = b?.value ?? null;
       return { id: l.id, name: l.name, type: l.type as core.LiabilityType, currency: l.currency, interestRate: l.interest_rate, monthlyPayment: l.monthly_payment,
@@ -145,15 +169,14 @@ export class Finance {
   }
 
   portfolio(upTo: ISODate = this.asOf) {
-    const positions = this.db.all('SELECT * FROM investment_positions WHERE user_id = ? ORDER BY name', this.userId);
+    const positions = this.d.positions;
     return positions.map((p) => {
-      const txs = this.db.all('SELECT * FROM investment_transactions WHERE position_id = ? AND date <= ? ORDER BY date, id', p.id, upTo).map((t) => ({
+      const txs = this.d.invTxs.filter((t) => t.position_id === p.id && t.date <= upTo).map((t) => ({
         id: t.id, date: t.date, type: t.type, units: t.units, price: t.price, fee: t.fee, fxRate: t.fx_rate, amount: t.amount ?? undefined, withholding: t.withholding ?? undefined,
       })) as core.InvTx[];
       let state: core.PositionState | null = null, error: string | null = null;
       try { state = core.replayPosition(txs); } catch (e) { error = (e as Error).message; }
-      const quote = this.db.get(
-        `SELECT * FROM market_quotes WHERE position_id = ? AND as_of <= ? ORDER BY as_of DESC, id DESC LIMIT 1`, p.id, `${upTo}T23:59:59`);
+      const quote = this.d.quotes.find((q) => q.position_id === p.id && q.as_of <= `${upTo}T23:59:59`);
       const fxNow = this.fx(p.currency, this.base, upTo);
       const buys = txs.filter((t) => t.type === 'buy');
       const bu = buys.reduce((s, t) => s + t.units, 0);
@@ -249,9 +272,7 @@ export class Finance {
   }
 
   // ─── Calendar & safe-to-spend ─────────────────────────────────────────
-  scheduled(): Row[] {
-    return this.db.all('SELECT * FROM scheduled_payments WHERE user_id = ? AND active = 1 ORDER BY next_date', this.userId);
-  }
+  scheduled(): Row[] { return this.d.scheduled; }
 
   /** Occurrences of scheduled items in [from, to], skipping those already registered as transactions. */
   occurrences(from: ISODate, to: ISODate) {
@@ -332,7 +353,7 @@ export class Finance {
       this.txs.filter((t) => t.kind === 'expense').map((t) => ({ id: t.id, date: t.date, concept: t.concept, amount: t.baseAmount, accountId: t.accountId ?? null })),
       this.asOf,
     );
-    const status = new Map(this.db.all('SELECT key, status, note FROM subscriptions WHERE user_id = ?', this.userId).map((r) => [r.key, r]));
+    const status = new Map(this.d.subs.map((r) => [r.key, r]));
     const accName = new Map(this.accounts.map((a) => [a.id, a.name]));
     return {
       items: detected.map((d) => ({ ...d, status: status.get(d.key)?.status ?? 'detected', note: status.get(d.key)?.note ?? null, accountName: d.accountId ? accName.get(d.accountId) ?? null : null }))

@@ -13,7 +13,7 @@ import Invest from './pages/Invest';
 import Wealth from './pages/Wealth';
 import Settings from './pages/Settings';
 
-export interface Me { id: number; email: string; name: string; base_currency: string; is_demo: boolean; onboarded: boolean }
+export interface Me { id: number; email: string; name: string; base_currency: string; is_demo: boolean; onboarded: boolean; has_recovery: boolean }
 const MeCtx = createContext<{ me: Me; today: string; aiConfigured: boolean; reloadMe: () => void } | null>(null);
 export const useMe = () => useContext(MeCtx)!;
 
@@ -78,11 +78,11 @@ function Shell() {
 }
 
 function Root() {
-  const [state, setState] = useState<{ me: Me | null; today: string; aiConfigured: boolean } | null>(null);
-  const load = () => api('/api/auth/me').then((r) => { if (r.user) setBase(r.user.base_currency); setState({ me: r.user, today: r.today, aiConfigured: r.aiConfigured }); }).catch(() => setState({ me: null, today: '', aiConfigured: false }));
+  const [state, setState] = useState<{ me: Me | null; today: string; aiConfigured: boolean; emailRecovery: boolean } | null>(null);
+  const load = () => api('/api/auth/me').then((r) => { if (r.user) setBase(r.user.base_currency); setState({ me: r.user, today: r.today, aiConfigured: r.aiConfigured, emailRecovery: !!r.emailRecovery }); }).catch(() => setState({ me: null, today: '', aiConfigured: false, emailRecovery: false }));
   useEffect(() => { load(); }, []);
   if (!state) return <div className="auth"><div className="logo">FINORA</div></div>;
-  if (!state.me) return <AuthPage onDone={load} />;
+  if (!state.me) return <AuthPage onDone={load} emailRecovery={state.emailRecovery} />;
   const ctx = { me: state.me, today: state.today, aiConfigured: state.aiConfigured, reloadMe: load };
   return (
     <MeCtx.Provider value={ctx}>

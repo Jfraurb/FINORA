@@ -209,3 +209,14 @@ details.help summary { font-weight: 600; cursor: pointer; min-height: 32px; disp
 details.help p, details.help li { color: var(--text-2); font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .btn svg { width: 22px; height: 22px; flex: none; }
+
+/* Recurring: pending confirmation */
+.item.pend { flex-wrap: wrap; }
+.item.pend .actions { flex-basis: 100%; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.card.pending { border-color: color-mix(in srgb, var(--warn) 35%, var(--border)); }
+
+/* Account recovery */
+.recovery-code { font: 600 clamp(14px, 4.3vw, 19px)/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; text-align: center;
+  padding: 14px 8px; border-radius: 12px; background: var(--surface-2, var(--bg)); border: 1px dashed var(--border); white-space: nowrap; overflow-x: auto; user-select: all; }
+.link-btn { background: none; border: 0; padding: 4px 0; color: var(--emerald); font: inherit; font-size: 14px; cursor: pointer; align-self: flex-start; }
+.link-btn:hover { text-decoration: underline; }

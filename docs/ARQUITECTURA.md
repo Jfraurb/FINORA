@@ -3,7 +3,7 @@
 ## Capas
 
 1. **`packages/core`**: motor financiero puro y determinista. Todos los cálculos viven aquí y se prueban de forma aislada. El servidor y la web usan exactamente las mismas funciones (los simuladores se ejecutan en el navegador con el mismo código).
-2. **`apps/api`**: servidor Fastify 5 sobre SQLite (`node:sqlite`, modo WAL, claves foráneas activas). La clase `Finance` es la **única fuente de verdad**: carga los datos del usuario y deriva saldos, presupuestos, patrimonio, cartera, calendario y salud.
+2. **`apps/api`**: servidor Fastify 5 sobre PostgreSQL: un servidor real en producción (`DATABASE_URL`, driver `pg`) y PGlite (el mismo motor, embebido) en local y en los tests, con un único dialecto SQL. Las transacciones siguen la cadena asíncrona (AsyncLocalStorage). `Finance` carga los datos del usuario en paralelo una vez por petición y calcula en memoria, para no multiplicar las consultas a una base remota. La clase `Finance` es la **única fuente de verdad**: carga los datos del usuario y deriva saldos, presupuestos, patrimonio, cartera, calendario y salud.
 3. **`apps/web`**: SPA React 19 (react-router 7) servida por el propio servidor. Gráficos SVG propios con tooltip y tabla de datos. Navegación inferior de 5 pestañas en móvil y barra lateral en escritorio.
 
 ## Principios del modelo de datos

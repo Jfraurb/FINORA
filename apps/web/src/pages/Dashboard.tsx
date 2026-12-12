@@ -6,6 +6,7 @@ import { useApi, useRefresh, Loading, ErrorBox, Stat, Progress, Badge, Empty } f
 import { LineChart, GroupedBars, HBars, ScoreRing } from '../charts';
 import { ASSET_CLASS_LABEL } from './Invest';
 import { useMe } from '../main';
+import { PendingRecurring } from './Recurring';
 
 export default function Dashboard() {
   const { today } = useMe();
@@ -50,6 +51,8 @@ export default function Dashboard() {
           <details className="faint" style={{ marginTop: 6 }}><summary style={{ cursor: 'pointer' }}>Cómo se calcula</summary>{sts.breakdown.map((b: any) => <div key={b.label} className="row between"><span>{b.label}</span><span className="num">{money(b.amount, base(), { signed: true })}</span></div>)}</details>
         </div>
       </div>
+
+      <PendingRecurring />
 
       <div className="grid g2 g4">
         <Stat label="Ingresos" value={money(k.income)} />

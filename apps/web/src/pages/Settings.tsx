@@ -5,6 +5,7 @@ import { api, money, toMajor, fmtDateTime, download, base } from '../api';
 import { useApi, useRefresh, useAction, useToast, Modal, Field, Loading, Empty, Badge, Seg } from '../ui';
 import { CategoryModal } from './Budget';
 import { useMe, setTheme } from '../main';
+import { RecoveryCodeView } from './Auth';
 
 type Tab = 'alertas' | 'ajustes' | 'categorias' | 'informes' | 'datos' | 'cuenta' | 'iphone' | 'ayuda';
 
@@ -215,6 +216,32 @@ function Data() {
   );
 }
 
+function RecoveryCard() {
+  const { me, reloadMe } = useMe();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState<string | null>(null);
+  const act = useAction();
+  const close = () => { setOpen(false); setCode(null); setPassword(''); reloadMe(); };
+  return (
+    <div className="card">
+      <h2>Código de recuperación</h2>
+      {me.has_recovery
+        ? <p className="muted small">Tienes un código activo. Si olvidas la contraseña, podrás crear una nueva con él desde la pantalla de acceso. Si lo has perdido o crees que alguien lo conoce, genera uno nuevo: el anterior dejará de funcionar.</p>
+        : <div className="banner warn"><span>Aún no tienes código de recuperación. Sin él, si olvidas la contraseña no podrás recuperar la cuenta. Genéralo ahora y guárdalo en un lugar seguro.</span></div>}
+      <button className={`btn ${me.has_recovery ? '' : 'primary'}`} onClick={() => setOpen(true)}>{me.has_recovery ? 'Generar un código nuevo' : 'Generar código de recuperación'}</button>
+      {open && <Modal title="Código de recuperación" onClose={close}>
+        {code ? <RecoveryCodeView code={code} onDone={close} doneLabel="Hecho" />
+          : <form className="form" onSubmit={async (e) => { e.preventDefault(); const r = await act(() => api('/api/me/recovery-code', { body: { password } })); if (r) setCode(r.recoveryCode); }}>
+            <p className="muted small full" style={{ margin: 0 }}>Por seguridad, confirma tu contraseña.{me.has_recovery ? ' El código anterior dejará de funcionar.' : ''}</p>
+            <Field label="Contraseña" full><input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+            <div className="full right"><button className="btn primary">Generar</button></div>
+          </form>}
+      </Modal>}
+    </div>
+  );
+}
+
 function AccountTab() {
   const { me, reloadMe } = useMe();
   const [name, setName] = useState(me.name);
@@ -240,6 +267,7 @@ function AccountTab() {
         <p className="faint full">Se cerrarán tus otras sesiones abiertas.</p>
         <div className="full right"><button className="btn primary">Cambiar</button></div>
       </form>}
+      {!me.is_demo && <RecoveryCard />}
       <div className="card"><h2>Privacidad (RGPD)</h2>
         <p className="muted small">Tus datos se usan solo para prestarte el servicio. No se venden ni se ceden. Puedes descargarlos todos (derecho de portabilidad) o eliminar tu cuenta (derecho de supresión) en cualquier momento.</p>
         <button className="btn" onClick={() => download('/api/me/export', 'finora-mis-datos.json').catch((e) => toast(e.message, true))}>Descargar todos mis datos</button>

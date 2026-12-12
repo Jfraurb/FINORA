@@ -45,7 +45,9 @@ npm run typecheck
 | Variable | Uso |
 |---|---|
 | `PORT` / `HOST` | Puerto (8787) y host de escucha |
-| `FINORA_DB` | Ruta del fichero SQLite (por defecto `data/finora.db`) |
+| `DATABASE_URL` | Base de datos PostgreSQL (en producción, p. ej. Neon). Sin ella se usa Postgres embebido (PGlite) |
+| `FINORA_DB` | Carpeta del Postgres embebido cuando no hay `DATABASE_URL` (por defecto `data/finora-pg`) |
+| `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL` | Opcionales. Las tres juntas activan la recuperación de contraseña por email (requiere un dominio verificado en Resend) |
 | `FINORA_WEB_DIR` | Carpeta de la web compilada (por defecto `apps/web/dist`) |
 | `NODE_ENV=production` | Activa cookies `Secure` (requiere HTTPS) |
 | `FINORA_INSECURE_COOKIES=1` | Solo para probar en local por HTTP en modo producción |
@@ -53,15 +55,19 @@ npm run typecheck
 
 ## Publicarla en internet
 
-El servidor ya sirve la interfaz, así que basta **un único servicio con disco persistente** (los datos están en SQLite):
+El servidor ya sirve la interfaz, así que basta **un único servicio**. Los datos van a **PostgreSQL**, fuera del servicio, así que el plan gratuito de Render no los pierde al reiniciar.
 
-1. Sube este código a un repositorio de GitHub.
-2. En [Render](https://render.com) elige *New › Blueprint* y selecciona el repositorio. `render.yaml` crea el servicio con `Dockerfile` y un disco en `/data`. El disco persistente requiere un plan de pago.
-3. Opcional: añade `ANTHROPIC_API_KEY` en las variables del servicio.
+1. Crea una base de datos gratuita en [Neon](https://neon.tech) (elige una región de la UE, p. ej. Frankfurt) y copia su *connection string* (`postgresql://…?sslmode=require`).
+2. En [Render](https://render.com), en el servicio web, añade la variable `DATABASE_URL` con esa cadena (pégala solo ahí, nunca en un chat ni en el código). Las tablas se crean solas al arrancar.
+3. Opcional: `ANTHROPIC_API_KEY` para FINORA AI, y `RESEND_API_KEY` + `MAIL_FROM` + `APP_URL` para la recuperación por email.
 
-Vale igual cualquier plataforma que ejecute el `Dockerfile` con un volumen montado en `/data` (Railway, Fly.io). **No uses Vercel por sí solo**: su disco es temporal y se perderían cuentas y datos.
+`render.yaml` describe el mismo servicio si prefieres usar *Blueprint*. Vale igual cualquier plataforma que ejecute el `Dockerfile` con `DATABASE_URL`.
 
-Antes de abrirla a usuarios reales, revisa la lista «Pendiente antes de producción pública» de [docs/SEGURIDAD_Y_CUMPLIMIENTO.md](docs/SEGURIDAD_Y_CUMPLIMIENTO.md): política de privacidad, copias de seguridad y recuperación de contraseña.
+Sin dominio propio, la recuperación de contraseña funciona con el **código de recuperación** que cada usuario recibe al registrarse (y puede regenerar en Ajustes › Cuenta).
+
+Para probar la suite contra un Postgres real: `TEST_DATABASE_URL=postgres://… npm test` (borra el esquema `public` de esa base).
+
+Antes de abrirla a usuarios reales, revisa la lista «Pendiente antes de producción pública» de [docs/SEGURIDAD_Y_CUMPLIMIENTO.md](docs/SEGURIDAD_Y_CUMPLIMIENTO.md). Los borradores de política de privacidad y aviso legal están en [docs/legal/](docs/legal/) (sin enlazar en la app hasta que se revisen).
 
 ## Estructura
 
@@ -69,7 +75,7 @@ Antes de abrirla a usuarios reales, revisa la lista «Pendiente antes de producc
 packages/core   Motor financiero puro (TypeScript, sin dependencias): dinero, fechas, libro de movimientos,
                 presupuestos, patrimonio, salud financiera, simuladores, suscripciones, inversión FIFO,
                 fiscalidad ES, importación CSV.
-apps/api        Servidor Fastify + SQLite (node:sqlite): autenticación, API REST, alertas, auditoría,
+apps/api        Servidor Fastify + PostgreSQL (pg / PGlite): autenticación, API REST, alertas, auditoría,
                 informes PDF/Excel, FINORA AI, registro de integraciones.
 apps/web        React 19 + Vite: la aplicación (PWA instalable).
 docs/           Arquitectura, seguridad y cumplimiento, hoja de ruta.

@@ -6,7 +6,15 @@ const TODAY = '2026-03-20';
 let app: FastifyInstance;
 
 beforeAll(async () => {
-  ({ app } = buildApp({ dbPath: ':memory:', today: () => TODAY }));
+  // TEST_DATABASE_URL runs the suite against a real Postgres server (wiped first);
+  // otherwise it uses embedded Postgres in memory.
+  const url = process.env.TEST_DATABASE_URL;
+  if (url) {
+    const pg = (await import('pg')).default;
+    const c = new pg.Client({ connectionString: url });
+    await c.connect(); await c.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;'); await c.end();
+  }
+  ({ app } = await buildApp(url ? { databaseUrl: url, today: () => TODAY } : { dbPath: ':memory:', today: () => TODAY }));
   await app.ready();
 });
 
@@ -320,5 +328,122 @@ describe('demo & GDPR', () => {
     expect(JSON.stringify(exp)).not.toContain('password_hash');
     expect((await c.del('/api/me', { password: 'contraseña123', confirm: 'ELIMINAR' })).status).toBe(200);
     expect((await c.get('/api/accounts')).status).toBe(401);
+  });
+});
+
+describe('recurring movements', () => {
+  it('asks for confirmation oldest-first, registers once and can skip', async () => {
+    const c = await newUser('rec@x.es');
+    const acc = (await c.post('/api/accounts', { name: 'Principal', type: 'current', openingBalance: 1000, openingDate: '2025-12-01' })).json.id;
+    const cat = (await c.post('/api/categories', { name: 'Deporte', kind: 'expense', group: 'other' })).json.id;
+    expect(cat).toBeGreaterThan(0);
+    const sid = (await c.post('/api/calendar', { name: 'Gimnasio', kind: 'expense', amount: '30', accountId: acc, categoryId: cat, nextDate: '2026-01-15', frequency: 'monthly', mode: 'confirm' })).json.id;
+    let due = (await c.get('/api/recurring')).json.due;
+    expect(due).toHaveLength(1);
+    expect(due[0]).toMatchObject({ scheduledId: sid, date: '2026-01-15', more: 2, amount: 3000 });
+    // Not the oldest: rejected (only the shown occurrence can be confirmed).
+    expect((await c.post(`/api/recurring/${sid}/confirm`, { date: '2026-02-15' })).status).toBe(409);
+    expect((await c.post(`/api/recurring/${sid}/confirm`, { date: '2026-01-15', amount: '32,50' })).status).toBe(200);
+    expect((await c.post(`/api/recurring/${sid}/confirm`, { date: '2026-01-15' })).status).toBe(409);
+    const txs = (await c.get('/api/transactions')).json.transactions;
+    expect(txs.filter((t: any) => t.concept === 'Gimnasio')).toHaveLength(1);
+    expect(txs[0]).toMatchObject({ amount: 3250, categoryId: cat, accountId: acc, scheduledPaymentId: sid });
+    due = (await c.get('/api/recurring')).json.due;
+    expect(due[0]).toMatchObject({ date: '2026-02-15', more: 1 });
+    expect((await c.post(`/api/recurring/${sid}/skip`, { date: '2026-02-15' })).status).toBe(200);
+    due = (await c.get('/api/recurring')).json.due;
+    expect(due[0]).toMatchObject({ date: '2026-03-15', more: 0 });
+    // A movement already registered by other means (import, manual) is recognised.
+    await c.post('/api/transactions', { date: '2026-03-16', kind: 'expense', concept: 'GYM CUOTA', amount: 30, accountId: acc, categoryId: cat });
+    expect((await c.get('/api/recurring')).json.due).toHaveLength(0);
+  });
+
+  it('registers automatic items once, with a notification, and leaves non-base currencies for review', async () => {
+    const c = await newUser('auto@x.es');
+    const acc = (await c.post('/api/accounts', { name: 'Principal', type: 'current', openingBalance: 1000, openingDate: '2025-12-01' })).json.id;
+    const sav = (await c.post('/api/accounts', { name: 'Ahorro', type: 'savings', openingDate: '2025-12-01' })).json.id;
+    const usd = (await c.post('/api/accounts', { name: 'USD', type: 'current', currency: 'USD', openingDate: '2025-12-01' })).json.id;
+    expect((await c.post('/api/calendar', { name: 'Ahorro mensual', kind: 'saving', amount: 100, accountId: acc, toAccountId: acc, nextDate: '2026-02-01', frequency: 'monthly', mode: 'auto' })).status).toBe(400);
+    expect((await c.post('/api/calendar', { name: 'Ahorro mensual', kind: 'saving', amount: 100, accountId: acc, toAccountId: sav, nextDate: '2026-02-01', frequency: 'monthly', mode: 'auto' })).status).toBe(200);
+    await c.post('/api/calendar', { name: 'Pago en dólares', kind: 'expense', amount: 10, accountId: usd, nextDate: '2026-03-01', frequency: 'once', mode: 'auto' });
+    const [r1, r2] = await Promise.all([c.get('/api/recurring'), c.get('/api/dashboard')]);
+    expect(r1.status).toBe(200); expect(r2.status).toBe(200);
+    await c.get('/api/recurring');
+    const txs = (await c.get('/api/transactions')).json.transactions.filter((t: any) => t.concept === 'Ahorro mensual');
+    expect(txs.map((t: any) => t.date).sort()).toEqual(['2026-02-01', '2026-03-01']);
+    expect(txs[0]).toMatchObject({ kind: 'saving', accountId: acc, toAccountId: sav, source: 'recurring' });
+    const accounts = (await c.get('/api/accounts')).json.accounts;
+    expect(accounts.find((a: any) => a.id === sav).balance).toBe(20000);
+    const due = (await c.get('/api/recurring')).json.due;
+    expect(due).toHaveLength(1);
+    expect(due[0].name).toBe('Pago en dólares');
+    expect(due[0].needsForm).toMatch(/USD/);
+    const notes = (await c.get('/api/notifications')).json.notifications.filter((n: any) => n.type === 'recurring');
+    expect(notes).toHaveLength(2);
+  });
+});
+
+describe('account recovery', () => {
+  it('resets the password with the one-time recovery code and rotates it', async () => {
+    const c = new Client();
+    const r = await c.post('/api/auth/register', { email: 'Olvido@X.es', password: 'contraseña123' });
+    const code: string = r.json.recoveryCode;
+    expect(code).toMatch(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){4}$/);
+    expect((await c.get('/api/auth/me')).json.user.has_recovery).toBe(true);
+    const other = new Client();
+    expect((await other.post('/api/auth/recover', { email: 'olvido@x.es', code: 'AAAA-BBBB-CCCC-DDDD-EEEE', password: 'nueva12345a' })).status).toBe(400);
+    const ok = await other.post('/api/auth/recover', { email: 'OLVIDO@x.es', code: code.toLowerCase().replace(/-/g, ' '), password: 'nueva12345a' });
+    expect(ok.status).toBe(200);
+    expect(ok.json.recoveryCode).not.toBe(code);
+    expect((await other.get('/api/accounts')).status).toBe(200);
+    expect((await c.get('/api/accounts')).status).toBe(401); // old sessions signed out
+    // The used code no longer works; the old password neither.
+    expect((await new Client().post('/api/auth/recover', { email: 'olvido@x.es', code, password: 'otra123456a' })).status).toBe(400);
+    expect((await new Client().post('/api/auth/login', { email: 'olvido@x.es', password: 'contraseña123' })).status).toBe(401);
+    expect((await new Client().post('/api/auth/login', { email: 'olvido@x.es', password: 'nueva12345a' })).status).toBe(200);
+    // Regenerating requires the password.
+    expect((await other.post('/api/me/recovery-code', { password: 'mal' })).status).toBe(400);
+    const regen = await other.post('/api/me/recovery-code', { password: 'nueva12345a' });
+    expect(regen.json.recoveryCode).toMatch(/^[A-Z2-9-]{24}$/);
+  });
+
+  it('throttles recovery attempts', async () => {
+    await newUser('fuerza@x.es');
+    const c = new Client();
+    for (let i = 0; i < 8; i++) await c.post('/api/auth/recover', { email: 'fuerza@x.es', code: 'X', password: 'nueva12345a' });
+    expect((await c.post('/api/auth/recover', { email: 'fuerza@x.es', code: 'X', password: 'nueva12345a' })).status).toBe(429);
+  });
+
+  it('keeps email reset off without a provider, and works with one', async () => {
+    expect((await new Client().get('/api/auth/me')).json.emailRecovery).toBe(false);
+    expect((await new Client().post('/api/auth/forgot', { email: 'a@x.es' })).status).toBe(404);
+
+    const sent: Array<{ to: string; text: string }> = [];
+    const { app: mailApp } = await buildApp({ dbPath: ':memory:', today: () => TODAY, mail: { appUrl: 'https://finora.example', mailer: { send: async (m) => { sent.push(m); } } } });
+    const call = (url: string, body: unknown) => mailApp.inject({ method: 'POST', url, payload: body as any, headers: { 'x-finora-request': '1', 'content-type': 'application/json' } });
+    await call('/api/auth/register', { email: 'mail@x.es', password: 'contraseña123' });
+    const unknown = await call('/api/auth/forgot', { email: 'nadie@x.es' });
+    const known = await call('/api/auth/forgot', { email: 'MAIL@x.es' });
+    expect(unknown.json()).toEqual(known.json()); // never reveals whether the email exists
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe('mail@x.es');
+    const token = sent[0].text.match(/reset=([\w-]+)/)![1];
+    expect(sent[0].text).toContain('https://finora.example/?reset=');
+    expect((await call('/api/auth/reset', { token, password: 'corta' })).statusCode).toBe(400);
+    expect((await call('/api/auth/reset', { token, password: 'nuevaclave123' })).statusCode).toBe(200);
+    expect((await call('/api/auth/reset', { token, password: 'otraclave123' })).statusCode).toBe(400); // single use
+    expect((await call('/api/auth/login', { email: 'mail@x.es', password: 'nuevaclave123' })).statusCode).toBe(200);
+    await mailApp.close();
+  });
+});
+
+describe('password change', () => {
+  it('keeps the current session and closes the others', async () => {
+    const a = await newUser('cambio@x.es');
+    const b = new Client();
+    await b.post('/api/auth/login', { email: 'cambio@x.es', password: 'contraseña123' });
+    expect((await a.post('/api/me/password', { current: 'contraseña123', next: 'otraclave1234' })).status).toBe(200);
+    expect((await a.get('/api/accounts')).status).toBe(200);
+    expect((await b.get('/api/accounts')).status).toBe(401);
   });
 });
