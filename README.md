@@ -51,6 +51,18 @@ npm run typecheck
 | `FINORA_INSECURE_COOKIES=1` | Solo para probar en local por HTTP en modo producción |
 | `ANTHROPIC_API_KEY` | Opcional. Activa las respuestas en lenguaje natural de FINORA AI. Sin ella funciona el motor de reglas. Nunca se envía al navegador |
 
+## Publicarla en internet
+
+El servidor ya sirve la interfaz, así que basta **un único servicio con disco persistente** (los datos están en SQLite):
+
+1. Sube este código a un repositorio de GitHub.
+2. En [Render](https://render.com) elige *New › Blueprint* y selecciona el repositorio. `render.yaml` crea el servicio con `Dockerfile` y un disco en `/data`. El disco persistente requiere un plan de pago.
+3. Opcional: añade `ANTHROPIC_API_KEY` en las variables del servicio.
+
+Vale igual cualquier plataforma que ejecute el `Dockerfile` con un volumen montado en `/data` (Railway, Fly.io). **No uses Vercel por sí solo**: su disco es temporal y se perderían cuentas y datos.
+
+Antes de abrirla a usuarios reales, revisa la lista «Pendiente antes de producción pública» de [docs/SEGURIDAD_Y_CUMPLIMIENTO.md](docs/SEGURIDAD_Y_CUMPLIMIENTO.md): política de privacidad, copias de seguridad y recuperación de contraseña.
+
 ## Estructura
 
 ```

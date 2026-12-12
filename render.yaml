@@ -1,0 +1,14 @@
+# Despliegue en Render (https://render.com): New > Blueprint > elegir este repositorio.
+services:
+  - type: web
+    name: finora
+    runtime: docker
+    plan: starter            # el disco persistente requiere un plan de pago
+    healthCheckPath: /api/auth/me
+    disk:
+      name: finora-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ANTHROPIC_API_KEY  # opcional: respuestas de FINORA AI redactadas por Claude
+        sync: false
