@@ -1,0 +1,20 @@
+{
+  "name": "finura",
+  "private": true,
+  "version": "0.1.0",
+  "description": "FINURA — Your money. Your future.",
+  "workspaces": ["packages/core", "apps/api", "apps/web"],
+  "scripts": {
+    "dev": "npm run dev -w apps/api & npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "start": "npm run start -w apps/api",
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/core && tsc -p apps/api && tsc -p apps/web"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^4.0.0",
+    "@types/node": "^22.10.0"
+  },
+  "engines": { "node": ">=22.13" }
+}
